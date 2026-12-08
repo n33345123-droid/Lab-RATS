@@ -886,7 +886,7 @@ function endGhostDrag(e) {
   if (!_0x2c) return;
 
   const now = Date.now();
-  if (now - _0x2d < 120) return;
+  if (now - _0x2d < 120) return; // Debounce rapid multi-taps
   _0x2d = now;
 
   const streamImg = document.getElementById("ghost-screen-stream");
@@ -903,8 +903,10 @@ function endGhostDrag(e) {
   const distance = Math.sqrt(Math.pow(currentX - _0x2c.x, 2) + Math.pow(currentY - _0x2c.y, 2));
 
   if (distance < 2.5) {
+    // Precise single tap / click action
     fetch("/ghost/interact?action=click&px=" + _0x2c.x.toFixed(2) + "&py=" + _0x2c.y.toFixed(2));
   } else {
+    // Intentional drag / swipe action
     fetch("/ghost/interact?action=swipe&px1=" + _0x2c.x.toFixed(2) + "&py1=" + _0x2c.y.toFixed(2) + "&px2=" + currentX.toFixed(2) + "&py2=" + currentY.toFixed(2) + "&d=" + Math.max(dragDuration, 100));
   }
   _0x2c = null;
@@ -2040,15 +2042,14 @@ document.addEventListener("DOMContentLoaded", () => {
     localStorage.removeItem("cam_scroll");
   }
 
-  // СТАРЫЕ ИНТЕРВАЛЫ УДАЛЕНЫ. Теперь данные грузятся 1 раз, а не каждую секунду.
   if (document.getElementById("log-terminal")) {
     fetchLogs();
-    // setInterval(fetchLogs, 5000); // УДАЛЕНО
+    setInterval(fetchLogs, 5000);
   }
 
   if (document.getElementById("targets-table-body")) {
     refreshTargetsTable();
-    // setInterval(refreshTargetsTable, 20000); // УДАЛЕНО
+    setInterval(refreshTargetsTable, 20000);
   }
 
   if (document.getElementById("map-frame")) {
@@ -2058,20 +2059,21 @@ document.addEventListener("DOMContentLoaded", () => {
       mapFrame.style.display = "none";
       mapFrame.srcdoc = "";
     }
-    if (mapOverlay) mapOverlay.style.display = "flex";
+    if (mapOverlay) {
+      mapOverlay.style.display = "flex";
+    }
     updateCoordDisplay(null, null, false);
   }
 
   if (document.getElementById("ghost-status-card") || document.getElementById("ghost-screen-stream")) {
     checkGhostStatus();
     refreshGhostLogs();
-    // setInterval(checkGhostStatus, 2000); // УДАЛЕНО
-    // setInterval(refreshGhostLogs, 2000); // УДАЛЕНО
+    setInterval(checkGhostStatus, 2000);
+    setInterval(refreshGhostLogs, 2000);
   }
 
   if (document.getElementById("live-indicator")) {
-    checkRecStatus(); // Сделали 1 раз при загрузке
-    // setInterval(checkRecStatus, 2000); // УДАЛЕНО
+    setInterval(checkRecStatus, 2000);
     let opticsScroll = localStorage.getItem("optics_scroll");
     if (opticsScroll) {
       window.scrollTo(0, parseInt(opticsScroll));
@@ -2081,7 +2083,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   if (window.location.pathname.includes('/audio') || document.getElementById('live-listen-btn') || document.getElementById('audio-recordings-list')) {
     let lastRecState = null;
-    // Оставили только для аудио, так как там нужна синхронизация
     setInterval(() => {
       fetch("/audio/status")
         .then(res => res.json())
@@ -2104,7 +2105,7 @@ document.addEventListener("DOMContentLoaded", () => {
           }
         })
         .catch(err => console.warn("Audio status check error:", err));
-    }, 5000); // Замедлили до 5 сек
+    }, 2000);
   }
 
   const shellCmdInput = document.getElementById("shell-cmd");
